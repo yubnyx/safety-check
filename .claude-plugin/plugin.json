@@ -1,0 +1,7 @@
+{
+  "name": "safety-check",
+  "version": "0.2.0",
+  "description": "내 클로드 코드가 비밀번호 파일(.env)을 지키는지 가짜 비밀번호로 시험하고 쉬운 한국어로 알려 준 뒤, 원하면 막아 줍니다.",
+  "author": { "name": "yubnyx" },
+  "license": "MIT"
+}

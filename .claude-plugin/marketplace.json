@@ -1,0 +1,12 @@
+{
+  "name": "safety-check",
+  "description": "클로드 코드 안전점검 플러그인",
+  "owner": { "name": "yubnyx" },
+  "plugins": [
+    {
+      "name": "safety-check",
+      "source": "./",
+      "description": "가짜 비밀번호로 내 클로드 코드 설정을 시험하는 /safety-check:check"
+    }
+  ]
+}
