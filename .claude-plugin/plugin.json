@@ -1,7 +1,7 @@
 {
   "name": "safety-check",
-  "version": "0.2.0",
-  "description": "내 클로드 코드가 비밀번호 파일(.env)을 지키는지 가짜 비밀번호로 시험하고 쉬운 한국어로 알려 준 뒤, 원하면 막아 줍니다.",
+  "version": "0.3.0",
+  "description": "내 클로드 코드가 비밀번호 파일(.env)을 지키는지 가짜 비밀번호로 시험하고(check), 남이 만든 스킬에 수상한 코드가 있는지 검사합니다(scan). 쉬운 한국어로 알려 줍니다.",
   "author": { "name": "yubnyx" },
   "license": "MIT"
 }

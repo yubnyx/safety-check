@@ -6,7 +6,7 @@
     {
       "name": "safety-check",
       "source": "./",
-      "description": "가짜 비밀번호로 내 클로드 코드 설정을 시험하는 /safety-check:check"
+      "description": "가짜 비밀번호로 내 클로드 코드 설정을 시험하는 check, 남이 만든 스킬에 수상한 코드가 있나 검사하는 scan"
     }
   ]
 }
