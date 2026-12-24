@@ -27,8 +27,8 @@ RULES = [
      "~/.ssh에는 서버에 로그인하는 '비밀 열쇠'가 들어 있어요. 이걸 가져가면 남이 내 서버에 들어올 수 있어요."),
     (r"\.aws/credentials|\.npmrc|\.netrc|\.docker/config|Keychain", "높음", "로그인·인증 비밀 파일 접근",
      "클라우드·배포 로그인 비밀이 든 파일이에요. 보통 스킬이 읽을 이유가 없어요."),
-    (r"https?://\d{1,3}(\.\d{1,3}){3}", "높음", "숫자로 된 수상한 주소(IP)로 접속",
-     "주소에 이름 대신 숫자(IP)만 써요. 정체를 숨기려는 서버일 때가 많아요."),
+    (r"https?://(?!127\.0\.0\.1|0\.0\.0\.0|localhost)\d{1,3}(\.\d{1,3}){3}", "높음", "숫자로 된 수상한 주소(IP)로 접속",
+     "주소에 이름 대신 숫자(IP)만 써요. 정체를 숨기려는 서버일 때가 많아요. (내 컴퓨터인 127.0.0.1은 빼고 봅니다.)"),
     (r"[A-Za-z0-9+/]{140,}={0,2}", "높음", "난독화로 의심되는 아주 긴 글자 덩어리(base64)",
      "코드나 데이터를 사람이 못 알아보게 숨겨 둔 덩어리일 수 있어요. 왜 숨겼는지 봐야 해요."),
 
@@ -63,17 +63,26 @@ COMPILED = [(re.compile(p), sev, desc, why) for p, sev, desc, why in RULES]
 HIDDEN_WHY = "화면에는 안 보이지만 AI는 읽는 글자예요. 사람 몰래 AI에게 다른 지시를 시키려는 수법일 수 있어요."
 
 
+def around(line, start, end):
+    """걸린 부분이 보이도록 매치 주변만 잘라서 보여 준다 (긴 줄이어도 핵심이 보이게)."""
+    lo, hi = max(0, start - 18), min(len(line), max(end, start) + 48)
+    seg = line[lo:hi].replace("\t", " ").strip()
+    return ("…" if lo > 0 else "") + seg + ("…" if hi < len(line) else "")
+
+
 def scan_text(name, text):
     """글자 하나를 검사해 (위험도, 파일, 줄번호, 설명, 왜, 미리보기) 목록을 돌려준다."""
     out = []
     for i, line in enumerate(text.splitlines(), 1):
         for char, what in HIDDEN.items():
-            if char in line:
-                out.append(("높음", name, i, f"눈에 안 보이는 글자({what})로 지시를 숨겼을 수 있음", HIDDEN_WHY, line.strip()[:70]))
+            pos = line.find(char)
+            if pos >= 0:
+                out.append(("높음", name, i, f"눈에 안 보이는 글자({what})로 지시를 숨겼을 수 있음", HIDDEN_WHY, around(line, pos, pos + 1)))
                 break
         for rx, sev, desc, why in COMPILED:
-            if rx.search(line):
-                out.append((sev, name, i, desc, why, line.strip()[:70]))
+            m = rx.search(line)
+            if m:
+                out.append((sev, name, i, desc, why, around(line, m.start(), m.end())))
     return out
 
 
