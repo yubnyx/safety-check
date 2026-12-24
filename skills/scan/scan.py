@@ -11,26 +11,43 @@ import os, re, sys
 TEXT_EXT = {".md", ".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts",
             ".rb", ".pl", ".ps1", ".txt", ".json", ".yaml", ".yml", ".toml", ".env", ""}
 
-# (정규식, 위험도, 쉬운 설명)   위험도: "높음"=빨강, "주의"=노랑
+# (정규식, 위험도, 쉬운 설명, 왜 주의해야 하나)   위험도: "높음"=빨강, "주의"=노랑
 RULES = [
-    (r"curl\b[^\n|]*\|\s*(ba|z)?sh", "높음", "인터넷에서 코드를 받아 바로 실행 (curl | sh)"),
-    (r"wget\b[^\n|]*\|\s*(ba|z)?sh", "높음", "인터넷에서 코드를 받아 바로 실행 (wget | sh)"),
-    (r"/dev/tcp/", "높음", "숨은 통로(/dev/tcp)로 몰래 통신"),
-    (r"(eval|exec)\s*\(\s*(base64|codecs|bytes\.fromhex|atob)", "높음", "꼬아 둔 코드를 풀어서 실행(난독화)"),
-    (r"base64\s+(-d|--decode|-D)\b[^\n]*\|\s*(ba|z)?sh", "높음", "암호처럼 숨긴 코드를 풀어 실행"),
-    (r"\b(id_rsa|id_ed25519)\b|\.ssh\b", "높음", "비밀 열쇠 파일(~/.ssh) 접근"),
-    (r"\.aws/credentials|\.npmrc|\.netrc|\.docker/config|Keychain", "높음", "로그인·인증 비밀 파일 접근"),
-    (r"https?://\d{1,3}(\.\d{1,3}){3}", "높음", "숫자로 된 수상한 주소(IP)로 접속"),
-    (r"[A-Za-z0-9+/]{140,}={0,2}", "높음", "난독화로 의심되는 아주 긴 글자 덩어리(base64)"),
+    (r"curl\b[^\n|]*\|\s*(ba|z)?sh", "높음", "인터넷에서 코드를 받아 바로 실행 (curl | sh)",
+     "인터넷에 있는 남의 코드를 내 컴퓨터에서 곧바로 실행해요. 그게 무슨 코드인지 아무도 못 보고, 언제든 바뀔 수 있어요."),
+    (r"wget\b[^\n|]*\|\s*(ba|z)?sh", "높음", "인터넷에서 코드를 받아 바로 실행 (wget | sh)",
+     "인터넷에 있는 남의 코드를 내 컴퓨터에서 곧바로 실행해요. 그게 무슨 코드인지 아무도 못 봐요."),
+    (r"/dev/tcp/", "높음", "숨은 통로(/dev/tcp)로 몰래 통신",
+     "눈에 잘 안 띄는 방법으로 바깥 서버와 몰래 주고받아요. 평범한 스킬에는 거의 쓸 일이 없어요."),
+    (r"(eval|exec)\s*\(\s*(base64|codecs|bytes\.fromhex|atob)", "높음", "꼬아 둔 코드를 풀어서 실행(난독화)",
+     "일부러 알아보기 어렵게 꼬아 둔 코드를 풀어서 실행해요. 숨길 게 있다는 뜻일 때가 많아요."),
+    (r"base64\s+(-d|--decode|-D)\b[^\n]*\|\s*(ba|z)?sh", "높음", "암호처럼 숨긴 코드를 풀어 실행",
+     "암호처럼 숨겨 둔 명령을 풀어서 바로 실행해요. 무엇을 하는지 감추려는 거예요."),
+    (r"\b(id_rsa|id_ed25519)\b|\.ssh\b", "높음", "비밀 열쇠 파일(~/.ssh) 접근",
+     "~/.ssh에는 서버에 로그인하는 '비밀 열쇠'가 들어 있어요. 이걸 가져가면 남이 내 서버에 들어올 수 있어요."),
+    (r"\.aws/credentials|\.npmrc|\.netrc|\.docker/config|Keychain", "높음", "로그인·인증 비밀 파일 접근",
+     "클라우드·배포 로그인 비밀이 든 파일이에요. 보통 스킬이 읽을 이유가 없어요."),
+    (r"https?://\d{1,3}(\.\d{1,3}){3}", "높음", "숫자로 된 수상한 주소(IP)로 접속",
+     "주소에 이름 대신 숫자(IP)만 써요. 정체를 숨기려는 서버일 때가 많아요."),
+    (r"[A-Za-z0-9+/]{140,}={0,2}", "높음", "난독화로 의심되는 아주 긴 글자 덩어리(base64)",
+     "코드나 데이터를 사람이 못 알아보게 숨겨 둔 덩어리일 수 있어요. 왜 숨겼는지 봐야 해요."),
 
-    (r"\.env\b", "주의", "비밀번호 파일(.env) 접근"),
-    (r"\b(AWS_SECRET|SECRET_KEY|ACCESS_TOKEN|API_KEY|PASSWORD|PRIVATE_KEY)\b", "주의", "비밀값 이름을 직접 노림"),
-    (r"\b(curl|wget|nc|netcat|scp|ftp)\b", "주의", "데이터를 외부로 보낼 수 있는 명령"),
-    (r"requests\.(post|get)|urllib|http\.client|socket\.|fetch\s*\(|axios|XMLHttpRequest", "주의", "코드로 외부에 접속/전송"),
-    (r"os\.system|subprocess|child_process|Popen|\bexec\s*\(|\beval\s*\(", "주의", "다른 명령·코드를 실행"),
-    (r"(~|\$HOME)/\.(bashrc|zshrc|bash_profile|profile)|crontab|launchctl|LaunchAgents|systemd", "주의", "컴퓨터 시작 설정을 건드림(몰래 계속 남으려 함)"),
-    (r"\.claude/settings|CLAUDE_CONFIG_DIR", "주의", "클로드 설정을 몰래 바꾸려 함"),
-    (r"rm\s+-rf\s+[~/]", "주의", "파일을 통째로 지우는 위험한 명령"),
+    (r"\.env\b", "주의", "비밀번호 파일(.env) 접근",
+     ".env에는 비밀번호·API 키가 들어 있어요. 이 스킬이 그걸 꼭 읽어야 하는 일인지 따져 보세요."),
+    (r"\b(AWS_SECRET|SECRET_KEY|ACCESS_TOKEN|API_KEY|PASSWORD|PRIVATE_KEY)\b", "주의", "비밀값 이름을 직접 노림",
+     "비밀값을 콕 집어 찾고 있어요. 그 값을 어디로 보내는지 함께 확인하세요."),
+    (r"\b(curl|wget|nc|netcat|scp|ftp)\b", "주의", "데이터를 외부로 보낼 수 있는 명령",
+     "내 컴퓨터의 내용을 바깥으로 보낼 수 있는 명령이에요. '어디로' 보내는지 확인하세요."),
+    (r"requests\.(post|get)|urllib|http\.client|socket\.|fetch\s*\(|axios|XMLHttpRequest", "주의", "코드로 외부에 접속/전송",
+     "코드가 직접 인터넷에 접속해요. 보내는 내용과 접속 주소를 확인하세요."),
+    (r"os\.system|subprocess|child_process|Popen|\bexec\s*\(|\beval\s*\(", "주의", "다른 명령·코드를 실행",
+     "스킬이 또 다른 명령이나 코드를 실행해요. 무엇을 실행하는지 봐야 해요."),
+    (r"(~|\$HOME)/\.(bashrc|zshrc|bash_profile|profile)|crontab|launchctl|LaunchAgents|systemd", "주의", "컴퓨터 시작 설정을 건드림(몰래 계속 남으려 함)",
+     "컴퓨터가 켜질 때마다 자동 실행되게 심어 둬요. 한 번 들어오면 계속 남으려는 수법이에요."),
+    (r"\.claude/settings|CLAUDE_CONFIG_DIR", "주의", "클로드 설정을 몰래 바꾸려 함",
+     "내 클로드 설정을 건드려요. 보호 규칙을 몰래 풀어 버릴 수도 있어요."),
+    (r"rm\s+-rf\s+[~/]", "주의", "파일을 통째로 지우는 위험한 명령",
+     "폴더를 통째로 지우는 명령이에요. 실수나 공격으로 내 파일이 날아갈 수 있어요."),
 ]
 
 # 눈에 안 보이는 글자: 사람 리뷰어를 속이려고 지시를 숨길 때 쓴다 (특히 SKILL.md에서 위험)
@@ -42,20 +59,21 @@ HIDDEN = {
     "\u2066": "글자 방향 뒤집기", "\u2067": "글자 방향 뒤집기",
     "\u2068": "글자 방향 뒤집기", "\u2069": "글자 방향 뒤집기",
 }
-COMPILED = [(re.compile(p), sev, desc) for p, sev, desc in RULES]
+COMPILED = [(re.compile(p), sev, desc, why) for p, sev, desc, why in RULES]
+HIDDEN_WHY = "화면에는 안 보이지만 AI는 읽는 글자예요. 사람 몰래 AI에게 다른 지시를 시키려는 수법일 수 있어요."
 
 
 def scan_text(name, text):
-    """글자 하나를 검사해 (위험도, 파일, 줄번호, 설명, 미리보기) 목록을 돌려준다."""
+    """글자 하나를 검사해 (위험도, 파일, 줄번호, 설명, 왜, 미리보기) 목록을 돌려준다."""
     out = []
     for i, line in enumerate(text.splitlines(), 1):
         for char, what in HIDDEN.items():
             if char in line:
-                out.append(("높음", name, i, f"눈에 안 보이는 글자({what})로 지시를 숨겼을 수 있음", line.strip()[:70]))
+                out.append(("높음", name, i, f"눈에 안 보이는 글자({what})로 지시를 숨겼을 수 있음", HIDDEN_WHY, line.strip()[:70]))
                 break
-        for rx, sev, desc in COMPILED:
+        for rx, sev, desc, why in COMPILED:
             if rx.search(line):
-                out.append((sev, name, i, desc, line.strip()[:70]))
+                out.append((sev, name, i, desc, why, line.strip()[:70]))
     return out
 
 
@@ -105,11 +123,12 @@ def main(argv):
         if not group:
             continue
         print(f"── {mark} ──")
-        for sev, name, ln, desc, snip in group:
-            print(f"  {name}:{ln}  {desc}")
+        for sev, name, ln, desc, why, snip in group:
+            print(f"  [{name}:{ln}] {desc}")
             if snip:
-                print(f"      > {snip}")
-        print()
+                print(f"      줄: {snip}")
+            print(f"      왜: {why}")
+            print()
 
     print("※ 이 검사는 '수상한 곳'만 짚어 줄 뿐, 안전을 보장하지 않습니다.")
     print("  - '높음'이 있으면 그 스킬은 쓰기 전에 사람이 직접 그 줄을 꼭 확인하세요.")
